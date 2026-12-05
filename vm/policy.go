@@ -4,6 +4,7 @@
 package vm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -81,10 +82,6 @@ func sendPolicyOverGRPC(o PolicyOptions, policyEventData []byte, kind string) er
 
 // PolicyHandling Function recives path to YAML file with the type of event and emits an Host Policy Event to KubeArmor gRPC/HTTP Server
 func PolicyHandling(t string, path string, o PolicyOptions) error {
-	var k struct {
-		Kind string `json:"kind"`
-	}
-
 	policyFile, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return err
@@ -98,57 +95,9 @@ func PolicyHandling(t string, path string, o PolicyOptions) error {
 			continue
 		}
 
-		js, err := yaml.YAMLToJSON([]byte(policy))
+		policyEvent, kind, err := parsePolicyEvent(t, policy)
 		if err != nil {
 			return err
-		}
-
-		err = json.Unmarshal(js, &k)
-		if err != nil {
-			return err
-		}
-
-		var (
-			containerPolicy tp.K8sKubeArmorPolicy
-			hostPolicy      tp.K8sKubeArmorHostPolicy
-			networkPolicy   tp.K8sKubeArmorNetworkPolicy
-			policyEvent     any
-		)
-
-		switch k.Kind {
-		case KubeArmorHostPolicy:
-			err = json.Unmarshal(js, &hostPolicy)
-			if err != nil {
-				return err
-			}
-
-			policyEvent = tp.K8sKubeArmorHostPolicyEvent{
-				Type:   t,
-				Object: hostPolicy,
-			}
-
-		case KubeArmorPolicy:
-			err = json.Unmarshal(js, &containerPolicy)
-			if err != nil {
-				return err
-			}
-
-			policyEvent = tp.K8sKubeArmorPolicyEvent{
-				Type:   t,
-				Object: containerPolicy,
-			}
-
-		case KubeArmorNetworkPolicy:
-			err = json.Unmarshal(js, &networkPolicy)
-			if err != nil {
-				return err
-			}
-
-			policyEvent = tp.K8sKubeArmorNetworkPolicyEvent{
-				Type:   t,
-				Object: networkPolicy,
-			}
-
 		}
 
 		policyEventData, err := json.Marshal(policyEvent)
@@ -157,11 +106,83 @@ func PolicyHandling(t string, path string, o PolicyOptions) error {
 		}
 
 		// Systemd mode, hence send policy over gRPC
-		if err = sendPolicyOverGRPC(o, policyEventData, k.Kind); err != nil {
+		if err = sendPolicyOverGRPC(o, policyEventData, kind); err != nil {
 			return err
 		}
 
 	}
 
 	return nil
+}
+
+// hostPolicyDocument is the on-disk form of a KubeArmorHostPolicy. apiVersion
+// and kind are part of the YAML document but not of the event object, so they
+// are accepted here instead of being reported as unknown fields.
+type hostPolicyDocument struct {
+	APIVersion string `json:"apiVersion,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	tp.K8sKubeArmorHostPolicy
+}
+
+// unmarshalStrict decodes data into v and rejects any field that v's type does
+// not recognise. This turns a typo such as "matchPath" into a clear error
+// instead of silently dropping the rule.
+func unmarshalStrict(data []byte, v any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(v)
+}
+
+// parsePolicyEvent converts a single YAML policy document into the event that
+// is sent to the KubeArmor daemon, returning the policy kind alongside it.
+func parsePolicyEvent(t, policy string) (any, string, error) {
+	js, err := yaml.YAMLToJSON([]byte(policy))
+	if err != nil {
+		return nil, "", err
+	}
+
+	var k struct {
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(js, &k); err != nil {
+		return nil, "", err
+	}
+
+	switch k.Kind {
+	case KubeArmorHostPolicy:
+		var doc hostPolicyDocument
+		if err := unmarshalStrict(js, &doc); err != nil {
+			return nil, k.Kind, fmt.Errorf("invalid %s: %w", KubeArmorHostPolicy, err)
+		}
+
+		return tp.K8sKubeArmorHostPolicyEvent{
+			Type:   t,
+			Object: doc.K8sKubeArmorHostPolicy,
+		}, k.Kind, nil
+
+	case KubeArmorPolicy:
+		var containerPolicy tp.K8sKubeArmorPolicy
+		if err := json.Unmarshal(js, &containerPolicy); err != nil {
+			return nil, k.Kind, err
+		}
+
+		return tp.K8sKubeArmorPolicyEvent{
+			Type:   t,
+			Object: containerPolicy,
+		}, k.Kind, nil
+
+	case KubeArmorNetworkPolicy:
+		var networkPolicy tp.K8sKubeArmorNetworkPolicy
+		if err := json.Unmarshal(js, &networkPolicy); err != nil {
+			return nil, k.Kind, err
+		}
+
+		return tp.K8sKubeArmorNetworkPolicyEvent{
+			Type:   t,
+			Object: networkPolicy,
+		}, k.Kind, nil
+
+	default:
+		return nil, k.Kind, fmt.Errorf("unsupported policy kind %q", k.Kind)
+	}
 }
