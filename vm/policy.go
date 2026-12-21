@@ -93,7 +93,7 @@ func PolicyHandling(t string, path string, o PolicyOptions) error {
 	policies := strings.Split(string(policyFile), "---")
 
 	for _, policy := range policies {
-		re := regexp.MustCompile(`^\\s*$`)
+		re := regexp.MustCompile(`^\s*$`)
 		if matched := re.MatchString(policy); matched {
 			continue
 		}
