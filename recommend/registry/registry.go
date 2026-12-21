@@ -136,7 +136,7 @@ func (r *Scanner) Analyze(img *image.Info) {
 	img.TempDir = tmpDir
 	err = r.pullImage(img.Name)
 	if err != nil {
-		log.Warn("Failed to pull image. Dumping generic policies.")
+		logPullError(img.Name, err)
 		img.OS = "linux"
 		img.RepoTags = append(img.RepoTags, img.Name)
 	} else {
@@ -157,6 +157,25 @@ func randString(n int) string {
 		b[i] = letterRunes[rand.Intn(len(letterRunes))] // #nosec
 	}
 	return string(b)
+}
+
+func isDockerConnectionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "cannot connect to the docker daemon") ||
+		strings.Contains(msg, "is the docker daemon running") ||
+		strings.Contains(msg, "docker.sock")
+}
+
+func logPullError(imageName string, err error) {
+	entry := log.WithError(err).WithField("image", imageName)
+	if isDockerConnectionError(err) {
+		entry.Warn("Docker prerequisite missing or daemon not running; install and start Docker to scan images. Dumping generic policies.")
+		return
+	}
+	entry.Warn("Failed to pull image. Dumping generic policies.")
 }
 
 func (r *Scanner) pullImage(imageName string) (err error) {
