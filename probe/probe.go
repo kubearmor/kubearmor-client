@@ -49,6 +49,27 @@ func PrintProbeResultCmd(c *k8s.Client, o Options) error {
 }
 
 func printWhenKubeArmorIsRunningInK8s(c *k8s.Client, o Options, daemonsetStatus *Status) error {
+	if o.PodsOnly {
+		armoredPodData, podData, err := getAnnotatedPods(c, o, map[string]string{})
+		if err != nil {
+			log.Println("error occured when getting annotated pods", err)
+		}
+		if o.Output == "json" {
+			ProbeData := map[string]interface{}{
+				"Probe Data": map[string]interface{}{
+					"ArmoredPods": armoredPodData,
+				},
+			}
+			out, err := json.Marshal(ProbeData)
+			if err != nil {
+				return err
+			}
+			o.printLn(string(out))
+		} else {
+			o.printAnnotatedPods(podData)
+		}
+		return nil
+	}
 	deploymentData := getKubeArmorDeployments(c)
 	containerData := getKubeArmorContainers(c)
 	probeData, nodeData, err := ProbeRunningKubeArmorNodes(c, o)
