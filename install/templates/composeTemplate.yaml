@@ -32,6 +32,10 @@ services:
     container_name: kubearmor
     image: "{{.KubeArmorImage}}"
     pull_policy: "{{.ImagePullPolicy}}"
+{{- if not .EnableFips}}
+    environment:
+      - GODEBUG=fips140=off
+{{- end}}
     command:
       - "-k8s=false"
       - "-enableKubeArmorPolicy"

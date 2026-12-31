@@ -6,6 +6,7 @@ package version
 
 import (
 	"context"
+	"crypto/fips140"
 	"fmt"
 	"runtime"
 
@@ -18,6 +19,7 @@ import (
 // PrintVersion handler for karmor version
 func PrintVersion(c *k8s.Client) error {
 	fmt.Printf("karmor version %s %s/%s BuildDate=%s\n", selfupdate.GitSummary, runtime.GOOS, runtime.GOARCH, selfupdate.BuildDate)
+	fmt.Printf("FIPS-140: enabled=%v, enforced=%v, version=%s\n", fips140.Enabled(), fips140.Enforced(), fips140.Version())
 	latest, latestVer := selfupdate.IsLatest(selfupdate.GitSummary)
 	if !latest {
 		color.HiMagenta("update available version " + latestVer)

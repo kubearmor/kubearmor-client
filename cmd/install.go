@@ -154,6 +154,7 @@ func init() {
 	installCmd.Flags().IntVar(&installOptions.MaxAlertPerSec, "maxAlertPerSec", 10, "Maximum number of alerts required to trigger alert throttling")
 	installCmd.Flags().IntVar(&installOptions.ThrottleSec, "throttleSec", 30, "Time window(in sec) for which there will be no alerts genrated after alert throttling is triggered")
 	installCmd.Flags().BoolVar(&installOptions.AnnotateExisting, "annotateExisting", false, "when true kubearmor-controller restarts and annotates existing resources, with required annotations")
+	installCmd.Flags().BoolVar(&installOptions.Fips, "fips", true, "Enable/Disable FIPS 140-3 strict mode across deployed components, by default it's enabled")
 
 	// ============ Flags for non-k8s mode ==============
 	installCmd.Flags().BoolVar(&installOptions.NonK8s, "nonk8s", false, "Set it to true to install kubearmor on unorchesrated environment")

@@ -77,6 +77,7 @@ type Options struct {
 	MaxAlertPerSec         int
 	ThrottleSec            int
 	AnnotateExisting       bool
+	Fips                   bool
 	NonK8s                 bool
 	VmMode                 utils.VMMode
 	ComposeCmd             string
@@ -648,6 +649,12 @@ func K8sLegacyInstaller(c *k8s.Client, o Options) error {
 
 	relayDeployment := deployments.GetRelayDeployment(o.Namespace)
 	relayDeployment.Spec.Template.Spec.Containers[0].Image = o.RelayImage
+	if !o.Fips {
+		relayDeployment.Spec.Template.Spec.Containers[0].Env = append(
+			relayDeployment.Spec.Template.Spec.Containers[0].Env,
+			corev1.EnvVar{Name: "GODEBUG", Value: "fips140=off"},
+		)
+	}
 	if o.Local {
 		relayDeployment.Spec.Template.Spec.Containers[0].ImagePullPolicy = "IfNotPresent"
 	}
@@ -666,6 +673,12 @@ func K8sLegacyInstaller(c *k8s.Client, o Options) error {
 	daemonset := deployments.GenerateDaemonSet(env, o.Namespace)
 	daemonset.Spec.Template.Spec.Containers[0].Image = o.KubearmorImage
 	daemonset.Spec.Template.Spec.InitContainers[0].Image = o.InitImage
+	if !o.Fips {
+		daemonset.Spec.Template.Spec.Containers[0].Env = append(
+			daemonset.Spec.Template.Spec.Containers[0].Env,
+			corev1.EnvVar{Name: "GODEBUG", Value: "fips140=off"},
+		)
+	}
 	if o.Local {
 		daemonset.Spec.Template.Spec.Containers[0].ImagePullPolicy = "IfNotPresent"
 		daemonset.Spec.Template.Spec.InitContainers[0].ImagePullPolicy = "IfNotPresent"
@@ -772,6 +785,12 @@ func K8sLegacyInstaller(c *k8s.Client, o Options) error {
 	for i := range kubearmorControllerDeployment.Spec.Template.Spec.Containers {
 		if kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Name == "manager" {
 			kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Image = o.ControllerImage
+			if !o.Fips {
+				kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Env = append(
+					kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Env,
+					corev1.EnvVar{Name: "GODEBUG", Value: "fips140=off"},
+				)
+			}
 		} else {
 			if o.ImageRegistry != "" {
 				kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Image = UpdateImageRegistry(o.ImageRegistry, kubearmorControllerDeployment.Spec.Template.Spec.Containers[i].Image, o.PreserveUpstream)
@@ -940,15 +959,27 @@ func getOperatorConfig(o Options) map[string]interface{} {
 	if o.ImageRegistry != "" {
 		operatorImage = o.ImageRegistry + "/" + operatorImage
 	}
-	return map[string]interface{}{
-		"kubearmorOperator": map[string]interface{}{
-			"image": map[string]interface{}{
-				"repository": operatorImage,
-				"tag":        operatorImageTag,
-			},
-			"imagePullPolicy":  operatorImagePullPolicy,
-			"annotateExisting": o.AnnotateExisting,
+	operatorCfg := map[string]interface{}{
+		"image": map[string]interface{}{
+			"repository": operatorImage,
+			"tag":        operatorImageTag,
 		},
+		"imagePullPolicy":  operatorImagePullPolicy,
+		"annotateExisting": o.AnnotateExisting,
+	}
+	if !o.Fips {
+		operatorCfg["env"] = []map[string]interface{}{
+			{
+				"name":  "GODEBUG",
+				"value": "fips140=off",
+			},
+		}
+	}
+	return map[string]interface{}{
+		"fips": map[string]interface{}{
+			"enabled": o.Fips,
+		},
+		"kubearmorOperator": operatorCfg,
 	}
 }
 
@@ -1072,6 +1103,17 @@ func K8sInstaller(c *k8s.Client, o Options) error {
 			}
 		} else {
 			fmt.Println("😄\tKubeArmorConfig created" + postureSettings)
+		}
+		if !o.Fips {
+			if _, err := operatorClientSet.OperatorV1().KubeArmorConfigs(ns).Patch(
+				context.Background(),
+				kubearmorConfig.Name,
+				types.MergePatchType,
+				[]byte(`{"spec":{"enableFips":false}}`),
+				metav1.PatchOptions{},
+			); err != nil {
+				fmt.Printf("⚠️\tFailed to set spec.enableFips=false on KubeArmorConfig: %v\n", err)
+			}
 		}
 	}
 

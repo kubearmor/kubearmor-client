@@ -3,6 +3,7 @@
 
 CURDIR     := $(shell pwd)
 INSTALLDIR := $(shell go env GOPATH)/bin/
+GOFIPS140  ?= v1.0.0
 
 ifeq (, $(shell which govvv))
 $(shell go install github.com/ahmetb/govvv@latest)
@@ -13,11 +14,11 @@ GIT_INFO := $(shell govvv -flags -pkg $(PKG))
 
 .PHONY: build
 build:
-	cd $(CURDIR); go mod tidy; CGO_ENABLED=0 go build -ldflags "-w -s ${GIT_INFO}" -o karmor
+	cd $(CURDIR); go mod tidy; CGO_ENABLED=0 GOFIPS140=$(GOFIPS140) go build -ldflags "-w -s ${GIT_INFO}" -o karmor
 
 .PHONY: debug
 debug:
-	cd $(CURDIR); go mod tidy; CGO_ENABLED=0 go build -ldflags "${GIT_INFO}" -o karmor
+	cd $(CURDIR); go mod tidy; CGO_ENABLED=0 GOFIPS140=$(GOFIPS140) go build -ldflags "${GIT_INFO}" -o karmor
 
 .PHONY: install
 install: build
