@@ -80,6 +80,7 @@ type KubeArmorConfig struct {
 	KubeArmorAlertThrottling    bool   `json:"alertThrottling"`
 	KubeArmorMaxAlertsPerSec    int    `json:"maxAlertPerSec"`
 	KubeArmorThrottleSec        int    `json:"throttleSec"`
+	EnableFips                  bool   `json:"-"`
 	ComposeCmd                  string
 	ComposeVersion              string
 	AgentName                   string
@@ -398,6 +399,7 @@ func SetKAConfig(installOptions *Options) (*KubeArmorConfig, error) {
 	config.KubeArmorAlertThrottling = installOptions.AlertThrottling
 	config.KubeArmorMaxAlertsPerSec = installOptions.MaxAlertPerSec
 	config.KubeArmorThrottleSec = installOptions.ThrottleSec
+	config.EnableFips = installOptions.Fips
 
 	config.KubeArmorVisibility = installOptions.Visibility
 	if config.KubeArmorVisibility == "" {

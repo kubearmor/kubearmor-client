@@ -12,6 +12,7 @@ builds:
     ldflags: -w -s -X github.com/kubearmor/kubearmor-client/selfupdate.BuildDate={{.Date}} -X github.com/kubearmor/kubearmor-client/selfupdate.GitSummary={{.Version}}
     env:
       - CGO_ENABLED=0
+      - GOFIPS140=v1.0.0
 
 signs:
   - cmd: cosign

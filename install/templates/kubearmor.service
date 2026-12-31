@@ -5,6 +5,9 @@ Description=KubeArmor
 User=root
 KillMode=process
 WorkingDirectory=/opt/kubearmor/
+{{- if not .EnableFips}}
+Environment="GODEBUG=fips140=off"
+{{- end}}
 ExecStart=/opt/kubearmor/kubearmor
 Restart=always
 RestartSec=10
