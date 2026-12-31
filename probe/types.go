@@ -12,6 +12,7 @@ type Options struct {
 	Full      bool
 	Output    string
 	GRPC      string
+	PodsOnly  bool
 	Writer    io.Writer
 }
 
