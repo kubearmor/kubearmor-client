@@ -52,7 +52,7 @@ func printWhenKubeArmorIsRunningInK8s(c *k8s.Client, o Options, daemonsetStatus 
 	if o.PodsOnly {
 		armoredPodData, podData, err := getAnnotatedPods(c, o, map[string]string{})
 		if err != nil {
-			log.Println("error occured when getting annotated pods", err)
+			return err
 		}
 		if o.Output == "json" {
 			ProbeData := map[string]interface{}{

@@ -6,6 +6,7 @@ package probe
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -13,7 +14,9 @@ import (
 	"github.com/kubearmor/kubearmor-client/k8s"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func newTestClient() *k8s.Client {
@@ -42,6 +45,43 @@ func newTestClient() *k8s.Client {
 	return &k8s.Client{
 		K8sClientset: k8sCS,
 		KSPClientset: kspCS.SecurityV1(),
+	}
+}
+
+func TestPodsOnlyReturnsPodListError(t *testing.T) {
+	c := newTestClient()
+	want := errors.New("pod list denied")
+	c.K8sClientset.(*k8sfake.Clientset).PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, want
+	})
+	for _, format := range []string{"json", "text"} {
+		t.Run(format, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := printWhenKubeArmorIsRunningInK8s(c, Options{PodsOnly: true, Output: format, Writer: &buf}, &Status{})
+			if !errors.Is(err, want) {
+				t.Fatalf("expected pod list error, got %v", err)
+			}
+			if buf.Len() != 0 {
+				t.Fatalf("unexpected output after pod list failure: %q", buf.String())
+			}
+		})
+	}
+}
+
+func TestPodsOnlyEmptyList(t *testing.T) {
+	c := newTestClient()
+	c.K8sClientset = k8sfake.NewSimpleClientset()
+	var buf bytes.Buffer
+	err := printWhenKubeArmorIsRunningInK8s(c, Options{PodsOnly: true, Output: "json", Writer: &buf}, &Status{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]map[string]map[string]map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if ns := result["Probe Data"]["ArmoredPods"]["Namespaces"]; ns == nil || len(ns) != 0 {
+		t.Fatalf("expected empty Namespaces object, got %s", buf.String())
 	}
 }
 
